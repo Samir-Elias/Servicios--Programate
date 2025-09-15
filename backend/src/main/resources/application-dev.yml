@@ -1,0 +1,14 @@
+spring:
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/programate-dev
+  
+  security:
+    jwt:
+      secret: dev-secret-key-not-secure
+      expiration: 3600000 # 1 hour for development
+
+logging:
+  level:
+    com.programate: DEBUG
+    org.springframework.data.mongodb: DEBUG

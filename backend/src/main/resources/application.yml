@@ -1,0 +1,73 @@
+server:
+  port: 8082
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: prograMate-backend
+  
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/programate
+      auto-index-creation: true
+  
+  security:
+    jwt:
+      secret: programate-secret-key-2024-very-secure
+      expiration: 86400000 # 24 hours
+  
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+# Firebase Configuration
+firebase:
+  project-id: ${FIREBASE_PROJECT_ID:}
+  credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
+
+# WhatsApp Configuration
+whatsapp:
+  account-sid: ${WHATSAPP_ACCOUNT_SID:}
+  auth-token: ${WHATSAPP_AUTH_TOKEN:}
+  from-number: ${WHATSAPP_FROM_NUMBER:}
+
+# QR Configuration
+qr:
+  base-url: ${QR_BASE_URL:http://localhost:3000}
+  size: 300
+
+# Business Modules Configuration
+modules:
+  verduleria:
+    enabled: true
+    name: "Verdulería"
+    icon: "🥬"
+  peluqueria:
+    enabled: true
+    name: "Peluquería"
+    icon: "💇‍♀️"
+  restaurante:
+    enabled: true
+    name: "Restaurante"
+    icon: "🍽️"
+  reservas:
+    enabled: true
+    name: "Reservas"
+    icon: "📅"
+
+logging:
+  level:
+    com.programate: DEBUG
+    org.springframework.security: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
