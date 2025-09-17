@@ -175,14 +175,35 @@ export interface ApiResponse<T> {
 
 export type RootStackParamList = {
   Home: undefined;
-  Login: undefined;
+  RoleSelection: undefined;
+  Login: { role?: string };
   Register: undefined;
   Dashboard: undefined;
+  ProviderDashboard: undefined;
+  AdminDashboard: undefined;
   Business: { businessId: string };
+  BusinessStore: { businessId: string };
+  BusinessApp: { businessId?: string };
   Module: { businessId: string; moduleType: string };
   Cart: undefined;
   Profile: undefined;
   QRScanner: undefined;
   ProductDetail: { product: Product };
   OrderDetail: { orderId: string };
+  VerduleriaModule: { businessId: string };
+  EnsaladasModule: { businessId: string };
+  PeluqueriaModule: { businessId: string };
+  RestauranteModule: { businessId: string };
+  AIChat: { businessId: string; business: Business };
+  InteractiveMenu: { businessId: string; business: Business; isPublic?: boolean };
+  // New independent business apps
+  VerduleriaMarcioApp: undefined;
+  PeluqueriaCarlosApp: undefined;
+  EnsaladasAnaApp: undefined;
+  MenuInteractivoApp: undefined;
+  // Provider business apps
+  VerduleriaMarcioProviderApp: undefined;
+  PeluqueriaCarlosProviderApp: undefined;
+  EnsaladasAnaProviderApp: undefined;
+  MenuInteractivoProviderApp: undefined;
 };

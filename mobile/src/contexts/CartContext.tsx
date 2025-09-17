@@ -1,141 +1,334 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { CartItem, Product, ProductVariant } from '../types';
+import React, { createContext, useContext, useReducer, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CartItem, Product } from '../types';
 
-interface CartContextType {
-  items: CartItem[];
-  addItem: (product: Product, quantity: number, variants?: ProductVariant[], customizations?: Record<string, any>) => void;
-  removeItem: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
-  clearCart: () => void;
-  getTotalItems: () => number;
-  getTotalPrice: () => number;
-  getItemQuantity: (productId: string) => number;
+const CART_STORAGE_KEY = '@cart_items';
+
+// Estado inicial del carrito
+interface CartState {
+  items: { [key: string]: CartItem };
+  loading: boolean;
+  error: string | null;
 }
 
-const CartContext = createContext<CartContextType | undefined>(undefined);
-
-export const useCart = () => {
-  const context = useContext(CartContext);
-  if (context === undefined) {
-    throw new Error('useCart must be used within a CartProvider');
-  }
-  return context;
+const initialState: CartState = {
+  items: {},
+  loading: false,
+  error: null,
 };
 
-interface CartProviderProps {
-  children: ReactNode;
-}
+// Tipos de acciones
+const CART_ACTIONS = {
+  SET_LOADING: 'SET_LOADING',
+  SET_ERROR: 'SET_ERROR',
+  ADD_ITEM: 'ADD_ITEM',
+  REMOVE_ITEM: 'REMOVE_ITEM',
+  UPDATE_QUANTITY: 'UPDATE_QUANTITY',
+  CLEAR_CART: 'CLEAR_CART',
+  LOAD_CART: 'LOAD_CART',
+  UPDATE_ITEM_NOTE: 'UPDATE_ITEM_NOTE',
+  UPDATE_NOTES: 'UPDATE_NOTES',
+} as const;
 
-export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
-  const [items, setItems] = useState<CartItem[]>([]);
-
-  // Load cart from AsyncStorage on mount
-  useEffect(() => {
-    const loadCart = async () => {
-      try {
-        const savedCart = await AsyncStorage.getItem('cart');
-        if (savedCart) {
-          setItems(JSON.parse(savedCart));
-        }
-      } catch (error) {
-        console.error('Error loading cart from AsyncStorage:', error);
+// Reducer para manejar el estado del carrito
+const cartReducer = (state: CartState, action: any): CartState => {
+  switch (action.type) {
+    case CART_ACTIONS.SET_LOADING:
+      return {
+        ...state,
+        loading: action.payload,
+      };
+    
+    case CART_ACTIONS.SET_ERROR:
+      return {
+        ...state,
+        error: action.payload,
+        loading: false,
+      };
+    
+    case CART_ACTIONS.ADD_ITEM:
+      const itemToAdd = action.payload;
+      const itemKey = itemToAdd.cartId || itemToAdd.id;
+      const existingItem = state.items[itemKey];
+      
+      return {
+        ...state,
+        items: {
+          ...state.items,
+          [itemKey]: {
+            ...itemToAdd,
+            quantity: existingItem ? existingItem.quantity + 1 : 1,
+            note: existingItem?.note || '',
+          },
+        },
+        loading: false,
+      };
+    
+    case CART_ACTIONS.REMOVE_ITEM:
+      const itemId = action.payload;
+      const currentItem = state.items[itemId];
+      
+      if (!currentItem) return state;
+      
+      if (currentItem.quantity <= 1) {
+        const newItems = { ...state.items };
+        delete newItems[itemId];
+        return {
+          ...state,
+          items: newItems,
+          loading: false,
+        };
       }
-    };
+      
+      return {
+        ...state,
+        items: {
+          ...state.items,
+          [itemId]: {
+            ...currentItem,
+            quantity: currentItem.quantity - 1,
+          },
+        },
+        loading: false,
+      };
+    
+    case CART_ACTIONS.UPDATE_QUANTITY:
+      const { id, quantity } = action.payload;
+      
+      if (quantity <= 0) {
+        const newItems = { ...state.items };
+        delete newItems[id];
+        return {
+          ...state,
+          items: newItems,
+          loading: false,
+        };
+      }
+      
+      return {
+        ...state,
+        items: {
+          ...state.items,
+          [id]: {
+            ...state.items[id],
+            quantity,
+          },
+        },
+        loading: false,
+      };
 
+    case CART_ACTIONS.UPDATE_ITEM_NOTE:
+      const { productId, note } = action.payload;
+      return {
+        ...state,
+        items: {
+          ...state.items,
+          [productId]: {
+            ...state.items[productId],
+            note,
+          },
+        },
+      };
+
+    case CART_ACTIONS.UPDATE_NOTES:
+      return {
+        ...state,
+        notes: action.payload,
+      };
+    
+    case CART_ACTIONS.CLEAR_CART:
+      return {
+        ...state,
+        items: {},
+        loading: false,
+      };
+    
+    case CART_ACTIONS.LOAD_CART:
+      return {
+        ...state,
+        items: action.payload,
+        loading: false,
+      };
+    
+    default:
+      return state;
+  }
+};
+
+// Crear el contexto
+const CartContext = createContext<{
+  state: CartState;
+  addToCart: (item: Product, quantity?: number, note?: string) => void;
+  removeFromCart: (itemId: string) => void;
+  updateQuantity: (itemId: string, quantity: number) => void;
+  updateItemNote: (productId: string, note: string) => void;
+  clearCart: () => void;
+  getItemQuantity: (itemId: string) => number;
+  getTotalItems: () => number;
+  getTotalPrice: () => number;
+  getItems: () => { [key: string]: CartItem };
+  isInCart: (itemId: string) => boolean;
+  getCartItem: (itemId: string) => CartItem | undefined;
+  getCartSummary: () => {
+    totalItems: number;
+    totalPrice: number;
+    items: CartItem[];
+  };
+} | null>(null);
+
+// Proveedor del contexto
+export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [state, dispatch] = useReducer(cartReducer, initialState);
+
+  // Cargar carrito desde AsyncStorage al iniciar
+  useEffect(() => {
     loadCart();
   }, []);
 
-  // Save cart to AsyncStorage whenever items change
+  // Guardar carrito en AsyncStorage cuando cambie
   useEffect(() => {
-    const saveCart = async () => {
-      try {
-        await AsyncStorage.setItem('cart', JSON.stringify(items));
-      } catch (error) {
-        console.error('Error saving cart to AsyncStorage:', error);
-      }
-    };
-
     saveCart();
-  }, [items]);
+  }, [state.items]);
 
-  const addItem = (product: Product, quantity: number, variants?: ProductVariant[], customizations?: Record<string, any>) => {
-    setItems(prevItems => {
-      const existingItemIndex = prevItems.findIndex(
-        item => item.product.id === product.id && 
-        JSON.stringify(item.selectedVariants) === JSON.stringify(variants) &&
-        JSON.stringify(item.customizations) === JSON.stringify(customizations)
-      );
-
-      if (existingItemIndex > -1) {
-        const updatedItems = [...prevItems];
-        updatedItems[existingItemIndex].quantity += quantity;
-        return updatedItems;
-      } else {
-        return [...prevItems, {
-          product,
-          quantity,
-          selectedVariants: variants,
-          customizations
-        }];
+  // Función para cargar carrito desde almacenamiento local
+  const loadCart = async () => {
+    try {
+      dispatch({ type: CART_ACTIONS.SET_LOADING, payload: true });
+      
+      const storedCart = await AsyncStorage.getItem(CART_STORAGE_KEY);
+      if (storedCart) {
+        const cartData = JSON.parse(storedCart);
+        dispatch({ type: CART_ACTIONS.LOAD_CART, payload: cartData });
       }
-    });
-  };
-
-  const removeItem = (productId: string) => {
-    setItems(prevItems => prevItems.filter(item => item.product.id !== productId));
-  };
-
-  const updateQuantity = (productId: string, quantity: number) => {
-    if (quantity <= 0) {
-      removeItem(productId);
-      return;
+    } catch (error) {
+      console.error('Error al cargar el carrito:', error);
+      dispatch({ type: CART_ACTIONS.SET_ERROR, payload: 'Error al cargar el carrito' });
     }
-
-    setItems(prevItems =>
-      prevItems.map(item =>
-        item.product.id === productId
-          ? { ...item, quantity }
-          : item
-      )
-    );
   };
 
+  // Función para guardar carrito en AsyncStorage
+  const saveCart = async () => {
+    try {
+      await AsyncStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state.items));
+    } catch (error) {
+      console.error('Error al guardar el carrito:', error);
+    }
+  };
+
+  // Función para agregar item al carrito
+  const addToCart = (item: Product, quantity: number = 1, note: string = '') => {
+    try {
+      const cartItem: CartItem = {
+        product: item,
+        quantity,
+        selectedVariants: [],
+        customizations: {},
+        note,
+      };
+      dispatch({ type: CART_ACTIONS.ADD_ITEM, payload: cartItem });
+    } catch (error) {
+      console.error('Error al agregar item:', error);
+      dispatch({ type: CART_ACTIONS.SET_ERROR, payload: 'Error al agregar item al carrito' });
+    }
+  };
+
+  // Función para remover item del carrito
+  const removeFromCart = (itemId: string) => {
+    try {
+      dispatch({ type: CART_ACTIONS.REMOVE_ITEM, payload: itemId });
+    } catch (error) {
+      console.error('Error al remover item:', error);
+      dispatch({ type: CART_ACTIONS.SET_ERROR, payload: 'Error al remover item del carrito' });
+    }
+  };
+
+  // Función para actualizar cantidad de un item
+  const updateQuantity = (itemId: string, quantity: number) => {
+    try {
+      dispatch({ type: CART_ACTIONS.UPDATE_QUANTITY, payload: { id: itemId, quantity } });
+    } catch (error) {
+      console.error('Error al actualizar cantidad:', error);
+      dispatch({ type: CART_ACTIONS.SET_ERROR, payload: 'Error al actualizar cantidad' });
+    }
+  };
+
+  // Función para actualizar nota de un item
+  const updateItemNote = (productId: string, note: string) => {
+    try {
+      dispatch({ type: CART_ACTIONS.UPDATE_ITEM_NOTE, payload: { productId, note } });
+    } catch (error) {
+      console.error('Error al actualizar nota:', error);
+    }
+  };
+
+  // Función para limpiar carrito
   const clearCart = () => {
-    setItems([]);
+    try {
+      dispatch({ type: CART_ACTIONS.CLEAR_CART });
+    } catch (error) {
+      console.error('Error al limpiar carrito:', error);
+      dispatch({ type: CART_ACTIONS.SET_ERROR, payload: 'Error al limpiar carrito' });
+    }
   };
 
-  const getTotalItems = () => {
-    return items.reduce((total, item) => total + item.quantity, 0);
+  // Función para obtener cantidad de un item específico
+  const getItemQuantity = (itemId: string): number => {
+    return state.items[itemId]?.quantity || 0;
   };
 
-  const getTotalPrice = () => {
-    return items.reduce((total, item) => {
-      let itemPrice = item.product.price;
-      
-      // Add variant price modifiers
-      if (item.selectedVariants) {
-        itemPrice += item.selectedVariants.reduce((sum, variant) => sum + (variant.priceModifier || 0), 0);
-      }
-      
-      return total + (itemPrice * item.quantity);
-    }, 0);
+  // Función para obtener total de items
+  const getTotalItems = (): number => {
+    return Object.values(state.items).reduce((sum, item) => sum + item.quantity, 0);
   };
 
-  const getItemQuantity = (productId: string) => {
-    const item = items.find(item => item.product.id === productId);
-    return item ? item.quantity : 0;
+  // Función para obtener precio total
+  const getTotalPrice = (): number => {
+    return Object.values(state.items).reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
   };
 
-  const value: CartContextType = {
-    items,
-    addItem,
-    removeItem,
+  // Función para obtener todos los items
+  const getItems = () => {
+    return state.items;
+  };
+
+  // Función para verificar si un item está en el carrito
+  const isInCart = (itemId: string): boolean => {
+    return !!state.items[itemId];
+  };
+
+  // Función para obtener un item específico del carrito
+  const getCartItem = (itemId: string): CartItem | undefined => {
+    return state.items[itemId];
+  };
+
+  // Función para obtener resumen del carrito
+  const getCartSummary = () => {
+    const items = Object.values(state.items);
+    const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
+    const totalPrice = items.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
+    
+    return {
+      totalItems,
+      totalPrice,
+      items,
+    };
+  };
+
+  // Valor del contexto
+  const value = {
+    state,
+    addToCart,
+    removeFromCart,
     updateQuantity,
+    updateItemNote,
     clearCart,
+    getItemQuantity,
     getTotalItems,
     getTotalPrice,
-    getItemQuantity
+    getItems,
+    isInCart,
+    getCartItem,
+    getCartSummary,
   };
 
   return (
@@ -144,3 +337,14 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children }) => {
     </CartContext.Provider>
   );
 };
+
+// Hook personalizado para usar el contexto
+export const useCart = () => {
+  const context = useContext(CartContext);
+  if (!context) {
+    throw new Error('useCart debe ser usado dentro de un CartProvider');
+  }
+  return context;
+};
+
+export default CartContext;

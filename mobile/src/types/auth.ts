@@ -1,0 +1,38 @@
+export enum UserRole {
+  ADMIN = 'ADMIN',
+  PROVIDER = 'PROVIDER', 
+  CLIENT = 'CLIENT'
+}
+
+export interface User {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: UserRole;
+  businesses?: string[]; // IDs de negocios que puede gestionar (para PROVIDER)
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthResponse {
+  user: User;
+  token: string;
+  refreshToken: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  role: UserRole;
+  businessName?: string; // Para proveedores
+  businessType?: string; // Para proveedores
+}
